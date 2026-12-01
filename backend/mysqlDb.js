@@ -1,0 +1,159 @@
+const fs = require("fs");
+const path = require("path");
+const mysql = require("mysql2/promise");
+const { readLocal } = require("./db");
+
+const MYSQL_HOST = process.env.MYSQL_HOST || "127.0.0.1";
+const MYSQL_PORT = Number(process.env.MYSQL_PORT || 3306);
+const MYSQL_USER = process.env.MYSQL_USER || "root";
+const MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || "";
+const MYSQL_DATABASE = process.env.MYSQL_DATABASE || "dac_san_ca_mau";
+const USE_SSL = process.env.MYSQL_SSL === "true" || MYSQL_HOST.includes("tidbcloud.com");
+const SSL_OPT = USE_SSL ? { minVersion: "TLSv1.2", rejectUnauthorized: true } : undefined;
+
+let pool = null;
+
+function toMysqlDatetime(iso) {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return new Date().toISOString().slice(0, 19).replace("T", " ");
+  return d.toISOString().slice(0, 19).replace("T", " ");
+}
+
+async function initMySql() {
+  // 1. Ensure database exists
+  const rootConn = await mysql.createConnection({
+    host: MYSQL_HOST,
+    port: MYSQL_PORT,
+    user: MYSQL_USER,
+    password: MYSQL_PASSWORD,
+    ssl: SSL_OPT,
+    multipleStatements: true,
+  });
+  const schemaPath = path.join(__dirname, "..", "database", "schema_mysql.sql");
+  const schemaSql = fs.readFileSync(schemaPath, "utf-8");
+  await rootConn.query(schemaSql);
+  await rootConn.end();
+
+  // 2. Create connection pool
+  pool = mysql.createPool({
+    host: MYSQL_HOST,
+    port: MYSQL_PORT,
+    user: MYSQL_USER,
+    password: MYSQL_PASSWORD,
+    database: MYSQL_DATABASE,
+    ssl: SSL_OPT,
+    waitForConnections: true,
+    connectionLimit: 10,
+    charset: "utf8mb4",
+  });
+
+  // 3. Seed from local_db.json if tables are empty
+  const [[{ cnt }]] = await pool.query("SELECT COUNT(*) AS cnt FROM danh_muc");
+  if (cnt === 0) {
+    const seed = readLocal();
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      for (const c of seed.danh_muc || []) {
+        await conn.query(
+          "INSERT INTO danh_muc (ma_danh_muc, ten_danh_muc, ten_ngan, icon, hinh_anh, mo_ta) VALUES (?, ?, ?, ?, ?, ?)",
+          [c.ma_danh_muc, c.ten_danh_muc, c.ten_ngan || c.ten_danh_muc, c.icon || "🍽️", c.hinh_anh || "", c.mo_ta || ""]
+        );
+      }
+
+      for (const q of seed.quan_tri_vien || []) {
+        await conn.query(
+          "INSERT INTO quan_tri_vien (ma_qtv, ten_dang_nhap, mat_khau, ho_ten, email, trang_thai) VALUES (?, ?, ?, ?, ?, ?)",
+          [q.ma_qtv, q.ten_dang_nhap, q.mat_khau, q.ho_ten, q.email, q.trang_thai ?? 1]
+        );
+      }
+
+      for (const u of seed.nguoi_dung || []) {
+        await conn.query(
+          "INSERT INTO nguoi_dung (ma_nguoi_dung, ho_ten, email, mat_khau, ngay_tao) VALUES (?, ?, ?, ?, ?)",
+          [u.ma_nguoi_dung, u.ho_ten, u.email, u.mat_khau, toMysqlDatetime(u.ngay_tao)]
+        );
+      }
+
+      for (const l of seed.dia_diem_ban || []) {
+        await conn.query(
+          "INSERT INTO dia_diem_ban (ma_dia_diem, ten_co_so, dia_chi, so_dien_thoai, gio_mo_cua, hinh_anh, gioi_thieu) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          [l.ma_dia_diem, l.ten_co_so, l.dia_chi, l.so_dien_thoai || "", l.gio_mo_cua || "7:00 – 21:00", l.hinh_anh || "/images/cua_hang_camau.jpg", l.gioi_thieu || ""]
+        );
+      }
+
+      for (const d of seed.dac_san || []) {
+        const imgList = Array.isArray(d.hinh_anh_list) && d.hinh_anh_list.length ? d.hinh_anh_list : [d.hinh_anh || "/images/cua_camau.jpg"];
+        await conn.query(
+          `INSERT INTO dac_san (
+            ma_dac_san, ma_danh_muc, ma_qtv, ten_dac_san, hinh_anh, hinh_anh_list, anh_che_bien,
+            mo_ta, mo_ta_ngan, nguon_goc, dac_diem, thanh_phan, cach_che_bien, cach_su_dung,
+            bao_quan, gia_tham_khao, so_sao_tb, so_luot_danh_gia, luot_xem, ngay_cap_nhat
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            d.ma_dac_san, d.ma_danh_muc, d.ma_qtv || 1, d.ten_dac_san, d.hinh_anh || imgList[0],
+            JSON.stringify(imgList), d.anh_che_bien || d.hinh_anh || "", d.mo_ta || "", d.mo_ta_ngan || "",
+            d.nguon_goc || "Cà Mau", d.dac_diem || "", d.thanh_phan || "", d.cach_che_bien || "",
+            d.cach_su_dung || "", d.bao_quan || "", d.gia_tham_khao || "Liên hệ",
+            Number(d.so_sao_tb || 4.8), String(d.so_luot_danh_gia || "0"), String(d.luot_xem || "1"),
+            toMysqlDatetime(d.ngay_cap_nhat),
+          ]
+        );
+      }
+
+      for (const x of seed.dac_san_dia_diem || []) {
+        await conn.query(
+          "INSERT IGNORE INTO dac_san_dia_diem (ma_lien_ket, ma_dac_san, ma_dia_diem) VALUES (?, ?, ?)",
+          [x.ma_lien_ket, x.ma_dac_san, x.ma_dia_diem]
+        );
+      }
+
+      for (const y of seed.yeu_thich || []) {
+        await conn.query(
+          "INSERT IGNORE INTO yeu_thich (ma_yeu_thich, ma_dac_san, ma_nguoi_dung, ngay_luu) VALUES (?, ?, ?, ?)",
+          [y.ma_yeu_thich, y.ma_dac_san, y.ma_nguoi_dung, toMysqlDatetime(y.ngay_luu)]
+        );
+      }
+
+      for (const t of seed.tin_tuc || []) {
+        const relIds = Array.isArray(t.relatedProductIds) ? t.relatedProductIds : [];
+        await conn.query(
+          `INSERT INTO tin_tuc (
+            ma_tin_tuc, ma_qtv, tieu_de, danh_muc_tin, thoi_gian_doc, noi_bat,
+            hinh_anh, noi_dung, related_product_ids, ngay_dang
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            t.ma_tin_tuc, t.ma_qtv || 1, t.tieu_de, t.danh_muc_tin || "Đặc sản",
+            t.thoi_gian_doc || "4 phút đọc", t.noi_bat ? 1 : 0, t.hinh_anh || "",
+            t.noi_dung || "", JSON.stringify(relIds), toMysqlDatetime(t.ngay_dang),
+          ]
+        );
+      }
+
+      for (const r of seed.danh_gia || []) {
+        await conn.query(
+          "INSERT INTO danh_gia (ma_danh_gia, ma_dac_san, ma_nguoi_dung, so_sao, thoi_gian_hien_thi, noi_dung, ngay_gui) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          [r.ma_danh_gia, r.ma_dac_san, r.ma_nguoi_dung, r.so_sao, r.thoi_gian_hien_thi || null, r.noi_dung, toMysqlDatetime(r.ngay_gui)]
+        );
+      }
+
+      await conn.commit();
+      console.log(`Da nap du lieu mau tu local_db.json vao MySQL (${MYSQL_DATABASE})`);
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  }
+
+  return pool;
+}
+
+function getPool() {
+  if (!pool) throw new Error("MySQL pool chưa được khởi tạo.");
+  return pool;
+}
+
+module.exports = { initMySql, getPool, toMysqlDatetime };
