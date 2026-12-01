@@ -4,7 +4,7 @@
   --green-mid: #2e8b3c;
   --green-soft: #e8f5e9;
   --green-tint: #f3f8f1;
-  --bg-page: linear-gradient(135deg, #143d29 0%, #1e563a 100%);
+  --bg-page: #ffffff;
   --ink: #1a2e1a;
   --muted: #5a705a;
   --red-price: #dc2626;
@@ -20,7 +20,6 @@
 body {
   font-family: "Be Vietnam Pro", "Inter", system-ui, -apple-system, sans-serif;
   background: var(--bg-page);
-  background-attachment: fixed;
   min-height: 100vh;
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
@@ -39,10 +38,12 @@ button:focus, button:focus-visible {
   max-width: 430px;
   min-height: 100vh;
   margin: 0 auto;
-  background: #f6faf4;
+  background: #e6f2e4;
   position: relative;
   padding-bottom: 76px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 40px rgba(20, 83, 45, 0.18);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
 }
 
 /* Hero Banner (Trang chủ) - NO bottom rounded corners, smooth wave curve */
@@ -854,11 +855,13 @@ button:focus, button:focus-visible {
   max-width: 480px;
   min-height: 100vh;
   margin: 0 auto;
-  background: #f2f7f0;
+  background: #e6f2e4;
   position: relative;
   overflow: hidden;
   padding-bottom: 72px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 40px rgba(20, 83, 45, 0.18);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
 }
 
 .drawer-backdrop {

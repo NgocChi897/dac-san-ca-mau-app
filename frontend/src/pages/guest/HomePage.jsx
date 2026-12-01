@@ -48,7 +48,7 @@ export function HomePage({
         </div>
 
         <svg className="hero-wave" viewBox="0 0 430 22" preserveAspectRatio="none">
-          <path d="M0,18 Q110,2 215,12 T430,8 L430,22 L0,22 Z" fill="#f6faf4" />
+          <path d="M0,18 Q110,2 215,12 T430,8 L430,22 L0,22 Z" fill="#e6f2e4" />
         </svg>
       </div>
 
