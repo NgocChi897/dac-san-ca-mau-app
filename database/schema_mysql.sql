@@ -115,16 +115,19 @@ CREATE TABLE IF NOT EXISTS tin_tuc (
   ma_tin_tuc INT AUTO_INCREMENT PRIMARY KEY,
   ma_qtv INT NULL,
   tieu_de VARCHAR(255) NOT NULL,
+  slug VARCHAR(255) NULL,
   tom_tat TEXT NULL,
   danh_muc_tin VARCHAR(60) DEFAULT 'Đặc sản',
   tac_gia VARCHAR(100) DEFAULT 'Ban biên tập Đất Mũi',
   thoi_gian_doc VARCHAR(40) DEFAULT '4 phút đọc',
+  luot_xem INT NOT NULL DEFAULT 0,
   noi_bat TINYINT(1) NOT NULL DEFAULT 0,
   trang_thai TINYINT(1) NOT NULL DEFAULT 1,
-  hinh_anh VARCHAR(255),
-  noi_dung TEXT NOT NULL,
+  hinh_anh MEDIUMTEXT,
+  noi_dung LONGTEXT NOT NULL,
   related_product_ids JSON NULL,
   ngay_dang DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ngay_cap_nhat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_tin_tuc_qtv FOREIGN KEY (ma_qtv) REFERENCES quan_tri_vien(ma_qtv) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 

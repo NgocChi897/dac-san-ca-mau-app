@@ -478,7 +478,44 @@ export function AdminDashboardPage({
                 <input className="input-field" placeholder="Tác giả" value={newNews.tac_gia} onChange={(e) => setNewNews({ ...newNews, tac_gia: e.target.value })} />
                 <input className="input-field" placeholder="Thời gian đọc (vd: 4 phút đọc)" value={newNews.thoi_gian_doc} onChange={(e) => setNewNews({ ...newNews, thoi_gian_doc: e.target.value })} />
               </div>
-              <input className="input-field" placeholder="URL / Đường dẫn hình ảnh đại diện" value={newNews.hinh_anh} onChange={(e) => setNewNews({ ...newNews, hinh_anh: e.target.value })} />
+              <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Ảnh đại diện bài viết (tải file hoặc nhập URL)</label>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+                <input
+                  className="input-field"
+                  style={{ marginBottom: 0, flex: 1 }}
+                  placeholder="URL / Đường dẫn hình ảnh đại diện"
+                  value={newNews.hinh_anh}
+                  onChange={(e) => setNewNews({ ...newNews, hinh_anh: e.target.value })}
+                />
+                <label className="btn-detail-pill" style={{ cursor: "pointer", whiteSpace: "nowrap", padding: "8px 10px" }}>
+                  📁 Chọn ảnh
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 4 * 1024 * 1024) {
+                        showToast("Ảnh tối đa 4MB.");
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === "string") {
+                          setNewNews((prev) => ({ ...prev, hinh_anh: reader.result }));
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
+              </div>
+              {newNews.hinh_anh && (
+                <div style={{ marginBottom: 10, borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)", background: "#fff" }}>
+                  <img src={newNews.hinh_anh} alt="Xem trước ảnh bài viết" style={{ width: "100%", height: 140, objectFit: "cover", display: "block" }} />
+                </div>
+              )}
               <textarea className="input-field" rows={5} required placeholder="Nội dung chi tiết bài viết *" value={newNews.noi_dung} onChange={(e) => setNewNews({ ...newNews, noi_dung: e.target.value })} />
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, marginBottom: 8, cursor: "pointer" }}>
                 <input type="checkbox" checked={Boolean(newNews.noi_bat)} onChange={(e) => setNewNews({ ...newNews, noi_bat: e.target.checked })} style={{ accentColor: "var(--green-main)" }} />
@@ -516,7 +553,7 @@ export function AdminDashboardPage({
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 800, lineHeight: 1.25 }}>{n.tieu_de}</div>
                   <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 3 }}>
-                    {n.danh_muc_tin || "Đặc sản"} · {n.tac_gia || "Ban biên tập Đất Mũi"} · {formatDate(n.ngay_dang)}
+                    {n.danh_muc_tin || "Đặc sản"} · {n.tac_gia || "Ban biên tập Đất Mũi"} · {formatDate(n.ngay_dang)} · 👁 {n.luot_xem || 0}
                   </div>
                   <div style={{ display: "flex", gap: 4, marginTop: 3 }}>
                     <span style={{ display: "inline-block", background: n.trang_thai === 0 ? "#fef3c7" : "#dcfce7", color: n.trang_thai === 0 ? "#92400e" : "#15803d", fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 999 }}>
@@ -529,7 +566,16 @@ export function AdminDashboardPage({
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
                   <button className="btn-sq-edit" onClick={() => { setEditingNewsId(n.ma_tin_tuc); setNewNews({ tieu_de: n.tieu_de, tom_tat: n.tom_tat || "", hinh_anh: n.hinh_anh || "/images/tin_tuc_le_hoi.jpg", danh_muc_tin: n.danh_muc_tin || "Đặc sản", tac_gia: n.tac_gia || "Ban biên tập Đất Mũi", thoi_gian_doc: n.thoi_gian_doc || "4 phút đọc", noi_bat: Boolean(n.noi_bat), trang_thai: n.trang_thai === undefined ? 1 : Number(n.trang_thai), noi_dung: n.noi_dung, relatedProductIds: n.relatedProductIds || [] }); setShowAddPanel("tin-tuc"); }}><Icon name="edit" size={13} /></button>
-                  <button className="btn-sq-del" onClick={() => adminDelete("tin-tuc", n.ma_tin_tuc, "Đã xóa tin tức")}><Icon name="trash" size={13} /></button>
+                  <button
+                    className="btn-sq-del"
+                    onClick={() => {
+                      if (window.confirm(`Bạn có chắc muốn xóa bài viết "${n.tieu_de}"?`)) {
+                        adminDelete("tin-tuc", n.ma_tin_tuc, "Đã xóa tin tức");
+                      }
+                    }}
+                  >
+                    <Icon name="trash" size={13} />
+                  </button>
                 </div>
               </div>
             ))}

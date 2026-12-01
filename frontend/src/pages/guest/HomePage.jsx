@@ -13,6 +13,7 @@ export function HomePage({
   isFav,
   toggleFavorite,
   openDetail,
+  openNewsDetail,
   setActiveCat,
   setPage,
 }) {
@@ -125,7 +126,7 @@ export function HomePage({
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, padding: "0 14px 12px" }}>
         {news.slice(0, 3).map((n) => (
-          <div key={n.ma_tin_tuc} className="prod-card" style={{ cursor: "pointer" }} onClick={() => setPage("news")}>
+          <div key={n.ma_tin_tuc} className="prod-card" style={{ cursor: "pointer" }} onClick={() => openNewsDetail(n.ma_tin_tuc)}>
             <img src={n.hinh_anh} alt={n.tieu_de} style={{ width: "100%", height: 66, objectFit: "cover" }} />
             <div style={{ padding: 7 }}>
               <div style={{ fontSize: 11, fontWeight: 800, lineHeight: 1.25, color: "var(--ink)" }}>{n.tieu_de}</div>

@@ -164,13 +164,154 @@ async function ensureColumn(tableName, columnName, columnDef) {
   }
 }
 
+function toSlug(str) {
+  return String(str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 180);
+}
+
+const RICH_NEWS_SEED = [
+  {
+    tieu_de: "Lễ hội Ẩm thực Cà Mau 2026: Hương vị miền đất mũi",
+    danh_muc_tin: "Sự kiện",
+    tac_gia: "Ban biên tập Đất Mũi",
+    thoi_gian_doc: "5 phút đọc",
+    noi_bat: 1,
+    hinh_anh: "/images/tin_tuc_le_hoi.jpg",
+    tom_tat: "Sự kiện văn hóa - ẩm thực quy tụ hơn 80 gian hàng đặc sản trứ danh vùng Đất Mũi, tôn vinh nghề truyền thống và quảng bá du lịch Cà Mau.",
+    noi_dung:
+      "Lễ hội Ẩm thực Cà Mau 2026 chính thức khai mạc tại Quảng trường Thanh Niên, thu hút hàng chục nghìn lượt du khách trong và ngoài nước đến tham quan, trải nghiệm.\n\nĐiểm nhấn của lễ hội năm nay là không gian trình diễn chế biến các món ngon từ cua biển Năm Căn, tôm khô Rạch Gốc, khô cá lóc U Minh và mắm ba khía truyền thống. Các nghệ nhân địa phương trực tiếp giới thiệu quy trình chọn nguyên liệu sạch và bí quyết giữ trọn hương vị tự nhiên.\n\nBên cạnh khu ẩm thực, du khách còn được thưởng thức đờn ca tài tử Nam Bộ, tham quan gian hàng sản phẩm OCOP đạt chuẩn 4-5 sao và tìm hiểu các tour du lịch sinh thái xuyên rừng ngập mặn Đất Mũi.",
+    relatedProductIds: [1, 2],
+  },
+  {
+    tieu_de: "Khám phá những món ngon đậm vị miền Tây tại Đất Mũi",
+    danh_muc_tin: "Ẩm thực",
+    tac_gia: "Minh Thư - Ẩm thực Cà Mau",
+    thoi_gian_doc: "4 phút đọc",
+    noi_bat: 0,
+    hinh_anh: "/images/mam_ba_khia.jpg",
+    tom_tat: "Từ mắm ba khía trộn tỏi ớt đến bánh tằm cay nóng hổi, ẩm thực Cà Mau luôn để lại dư vị khó quên trong lòng du khách phương xa.",
+    noi_dung:
+      "Nhắc đến ẩm thực Cà Mau, thực khách khó lòng bỏ qua vị mặn mà đặc trưng của mắm ba khía Rạch Gốc. Những con ba khía chắc thịt sống dưới tán rừng đước được muối theo công thức gia truyền, khi ăn chỉ cần trộn cùng tỏi, ớt, chanh và chút đường là đã dậy mùi thơm nức.\n\nBuổi sáng ở thành phố Cà Mau, tô bánh tằm cay nóng hổi với sợi bánh mềm dẻo chan nước sốt cà ri gà sánh mịn luôn là lựa chọn quen thuộc của người dân địa phương. Vị cay nhẹ kết hợp với rau sống tươi mát tạo nên nét hài hòa rất riêng.\n\nKết thúc hành trình khám phá, du khách có thể thưởng thức ly sinh tố dừa sáp dẻo béo hoặc chọn mua mật ong rừng U Minh làm quà biếu người thân.",
+    relatedProductIds: [4, 5],
+  },
+  {
+    tieu_de: "Bảo tồn rừng ngập mặn gắn liền phát triển đặc sản quê hương",
+    danh_muc_tin: "Du lịch",
+    tac_gia: "Trung tâm Xúc tiến Du lịch",
+    thoi_gian_doc: "4 phút đọc",
+    noi_bat: 0,
+    hinh_anh: "/images/banner_song_nuoc.png",
+    tom_tat: "Hệ sinh thái rừng đước Cà Mau không chỉ là lá chắn xanh bảo vệ bờ biển mà còn nuôi dưỡng nguồn hải sản tự nhiên quý giá.",
+    noi_dung:
+      "Vườn quốc gia Mũi Cà Mau sở hữu hệ sinh thái rừng ngập mặn rộng lớn bậc nhất cả nước, nơi giao thoa giữa hai dòng hải lưu Biển Đông và Biển Tây. Chính nguồn phù sa dồi dào này đã tạo nên môi trường sinh trưởng lý tưởng cho cua biển, tôm đất và cá kèo tự nhiên.\n\nHiện nay, nhiều hộ dân vùng Đất Mũi áp dụng mô hình nuôi tôm - cua sinh thái dưới tán rừng đước hoàn toàn không sử dụng hóa chất. Nhờ vậy, thịt cua Cà Mau luôn chắc ngọt, gạch béo bùi và đạt giá trị kinh tế cao.\n\nDu khách khi tham gia tour du lịch cộng đồng tại Đất Mũi có thể tự tay chèo xuồng len lỏi qua những rạch nhỏ, đặt lờ bắt ba khía và thưởng thức hải sản tươi sống ngay tại chòi lá giữa rừng.",
+    relatedProductIds: [1, 7],
+  },
+  {
+    tieu_de: "Đặc sản Cà Mau vươn xa thị trường trong nước và quốc tế",
+    danh_muc_tin: "Đặc sản",
+    tac_gia: "Ban biên tập Đất Mũi",
+    thoi_gian_doc: "5 phút đọc",
+    noi_bat: 0,
+    hinh_anh: "/images/cho_hai_san.jpg",
+    tom_tat: "Nhờ chuẩn hóa quy trình đóng gói hút chân không và truy xuất nguồn gốc, nhiều đặc sản Cà Mau đã có mặt tại các hệ thống siêu thị lớn.",
+    noi_dung:
+      "Trong những năm gần đây, các cơ sở sản xuất đặc sản tại Cà Mau đã đầu tư mạnh mẽ vào dây chuyền sấy năng lượng mặt trời, đóng gói hút chân không và tem truy xuất nguồn gốc QR.\n\nNhững sản phẩm chủ lực như tôm khô Rạch Gốc, khô cá lóc đồng, mật ong rừng U Minh Hạ không chỉ phục vụ khách du lịch mà còn được phân phối ổn định tại TP.HCM, Hà Nội và xuất khẩu sang nhiều thị trường khó tính.\n\nViệc xây dựng thương hiệu tập thể và nâng hạng sản phẩm OCOP giúp người tiêu dùng dễ dàng phân biệt đặc sản chính gốc Cà Mau, đảm bảo an toàn vệ sinh thực phẩm và giữ vững uy tín cho vùng đất cực Nam Tổ quốc.",
+    relatedProductIds: [2, 3, 6],
+  },
+  {
+    tieu_de: "Cẩm nang du lịch Mũi Cà Mau: Check-in cột mốc tọa độ quốc gia",
+    danh_muc_tin: "Du lịch",
+    tac_gia: "Hoàng Nam - Nhật ký Đất Mũi",
+    thoi_gian_doc: "6 phút đọc",
+    noi_bat: 0,
+    hinh_anh: "/images/banner_datmui.png",
+    tom_tat: "Hành trình về cực Nam Tổ quốc, tham quan Cột cờ Hà Nội tại Mũi Cà Mau và gợi ý lịch trình thưởng thức đặc sản trọn vẹn.",
+    noi_dung:
+      "Mũi Cà Mau (huyện Ngọc Hiển) là điểm cực Nam trên đất liền của Việt Nam, nơi du khách có thể ngắm mặt trời mọc ở Biển Đông và lặn ở Biển Tây ngay trong cùng một ngày.\n\nĐến đây, bạn đừng quên check-in tại Mốc tọa độ quốc gia GPS 0001, biểu tượng con tàu hướng ra biển lớn và Cột cờ Hà Nội uy nghi giữa rừng đước xanh thẳm.\n\nThời điểm lý tưởng nhất để du lịch Cà Mau là từ tháng 12 đến tháng 4 năm sau khi thời tiết khô ráo, nắng đẹp. Sau khi tham quan, hãy ghé chợ đêm Cà Mau hoặc các điểm bán đặc sản uy tín để chọn mua cua biển, tôm khô và mắm ba khía về làm quà.",
+    relatedProductIds: [1, 2, 4],
+  },
+];
+
 async function ensureMigrations() {
   await ensureColumn("nguoi_dung", "so_dien_thoai", "VARCHAR(30) NULL");
   await ensureColumn("nguoi_dung", "avatar", "VARCHAR(500) NULL");
   await ensureColumn("nguoi_dung", "google_id", "VARCHAR(100) NULL");
+  await ensureColumn("tin_tuc", "slug", "VARCHAR(255) NULL");
   await ensureColumn("tin_tuc", "tom_tat", "TEXT NULL");
   await ensureColumn("tin_tuc", "tac_gia", "VARCHAR(100) DEFAULT 'Ban biên tập Đất Mũi'");
+  await ensureColumn("tin_tuc", "luot_xem", "INT NOT NULL DEFAULT 0");
   await ensureColumn("tin_tuc", "trang_thai", "TINYINT(1) NOT NULL DEFAULT 1");
+  await ensureColumn("tin_tuc", "ngay_cap_nhat", "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+  await pool.query("ALTER TABLE tin_tuc MODIFY COLUMN noi_dung LONGTEXT NOT NULL");
+  await pool.query("ALTER TABLE tin_tuc MODIFY COLUMN hinh_anh MEDIUMTEXT");
+
+  // Enrich short seed articles and ensure at least 5 real articles exist
+  const [existingNews] = await pool.query("SELECT ma_tin_tuc, tieu_de, noi_dung, tom_tat, slug FROM tin_tuc ORDER BY ma_tin_tuc ASC");
+  for (let i = 0; i < existingNews.length; i++) {
+    const row = existingNews[i];
+    const seedMatch = RICH_NEWS_SEED[i];
+    const needsEnrich = !row.tom_tat || !row.slug || String(row.noi_dung || "").length < 220;
+    if (needsEnrich && seedMatch) {
+      await pool.query(
+        `UPDATE tin_tuc
+         SET tieu_de = COALESCE(NULLIF(tieu_de, ''), ?),
+             slug = ?,
+             tom_tat = ?,
+             noi_dung = ?,
+             danh_muc_tin = ?,
+             tac_gia = ?,
+             thoi_gian_doc = ?,
+             hinh_anh = COALESCE(NULLIF(hinh_anh, ''), ?),
+             luot_xem = IF(luot_xem = 0, ?, luot_xem)
+         WHERE ma_tin_tuc = ?`,
+        [
+          seedMatch.tieu_de,
+          toSlug(row.tieu_de || seedMatch.tieu_de),
+          seedMatch.tom_tat,
+          seedMatch.noi_dung,
+          seedMatch.danh_muc_tin,
+          seedMatch.tac_gia,
+          seedMatch.thoi_gian_doc,
+          seedMatch.hinh_anh,
+          120 + i * 35,
+          row.ma_tin_tuc,
+        ]
+      );
+    } else if (!row.slug) {
+      await pool.query("UPDATE tin_tuc SET slug = ? WHERE ma_tin_tuc = ?", [toSlug(row.tieu_de), row.ma_tin_tuc]);
+    }
+  }
+  if (existingNews.length < RICH_NEWS_SEED.length) {
+    for (let i = existingNews.length; i < RICH_NEWS_SEED.length; i++) {
+      const item = RICH_NEWS_SEED[i];
+      await pool.query(
+        `INSERT INTO tin_tuc
+          (ma_qtv, tieu_de, slug, tom_tat, danh_muc_tin, tac_gia, thoi_gian_doc, luot_xem, noi_bat, trang_thai, hinh_anh, noi_dung, related_product_ids)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+        [
+          1,
+          item.tieu_de,
+          toSlug(item.tieu_de),
+          item.tom_tat,
+          item.danh_muc_tin,
+          item.tac_gia,
+          item.thoi_gian_doc,
+          95 + i * 28,
+          item.noi_bat,
+          item.hinh_anh,
+          item.noi_dung,
+          JSON.stringify(item.relatedProductIds),
+        ]
+      );
+    }
+  }
 }
 
 function getPool() {
@@ -178,4 +319,4 @@ function getPool() {
   return pool;
 }
 
-module.exports = { initMySql, getPool, toMysqlDatetime, ensureMigrations };
+module.exports = { initMySql, getPool, toMysqlDatetime, ensureMigrations, toSlug };

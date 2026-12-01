@@ -5,6 +5,7 @@ import {
   parsePriceNum,
   fetchPublicData,
   fetchSpecialtyDetail,
+  fetchNewsDetailApi,
   fetchFavoritesApi,
   addFavoriteApi,
   removeFavoriteApi,
@@ -39,6 +40,7 @@ export default function App() {
   const [news, setNews] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
+  const [selectedNews, setSelectedNews] = useState(null);
   const [detailTab, setDetailTab] = useState("info");
   const [detailImgIdx, setDetailImgIdx] = useState(0);
 
@@ -138,6 +140,19 @@ export default function App() {
     setPage("detail");
     const data = await fetchSpecialtyDetail(id);
     if (data) setDetail(data);
+  }
+
+  async function openNewsDetail(id) {
+    const localMatch = news.find((n) => n.ma_tin_tuc === id);
+    if (localMatch) setSelectedNews(localMatch);
+    setPage("news");
+    try {
+      const fresh = await fetchNewsDetailApi(id);
+      if (fresh) {
+        setSelectedNews(fresh);
+        setNews((prev) => prev.map((x) => (x.ma_tin_tuc === id ? fresh : x)));
+      }
+    } catch {}
   }
 
   function isFav(id) {
@@ -374,6 +389,7 @@ export default function App() {
           isFav={isFav}
           toggleFavorite={toggleFavorite}
           openDetail={openDetail}
+          openNewsDetail={openNewsDetail}
           setActiveCat={setActiveCat}
           setPage={setPage}
         />
@@ -422,6 +438,10 @@ export default function App() {
           newsCat={newsCat}
           setNewsCat={setNewsCat}
           filteredNews={filteredNews}
+          allNews={news}
+          selectedArticle={selectedNews}
+          setSelectedArticle={setSelectedNews}
+          openNewsDetail={openNewsDetail}
           specialties={specialties}
           openDetail={openDetail}
           setPage={setPage}

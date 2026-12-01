@@ -4,7 +4,7 @@ const cors = require("cors");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const nodemailer = require("nodemailer");
-const { initMySql, getPool } = require("./mysqlDb");
+const { initMySql, getPool, toSlug } = require("./mysqlDb");
 const { JWT_SECRET, requireUser, requireAdmin } = require("./middleware/auth");
 
 const app = express();
@@ -14,7 +14,7 @@ const SMTP_USER = process.env.SMTP_USER || "ngongocchik24cdktkt2@gmail.com";
 const SMTP_PASS = process.env.SMTP_PASS || "";
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "8mb" }));
 
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || "").trim());
@@ -61,8 +61,10 @@ function mapSpecialtyRow(row) {
 function mapNewsRow(row) {
   return {
     ...row,
+    slug: row.slug || toSlug(row.tieu_de),
     tom_tat: row.tom_tat || "",
     tac_gia: row.tac_gia || "Ban biên tập Đất Mũi",
+    luot_xem: Number(row.luot_xem ?? 0),
     trang_thai: row.trang_thai === undefined ? 1 : Number(row.trang_thai),
     noi_bat: Boolean(row.noi_bat),
     relatedProductIds: parseJsonArr(row.related_product_ids, []),
@@ -144,18 +146,39 @@ app.get("/api/dac-san/:id", async (req, res) => {
   });
 });
 
-app.get("/api/tin-tuc", async (req, res) => {
+async function handleGetNewsList(req, res) {
+  const { category, search } = req.query;
+  const conditions = ["COALESCE(trang_thai, 1) = 1"];
+  const params = [];
+  if (category && category !== "Tất cả") {
+    conditions.push("LOWER(danh_muc_tin) = ?");
+    params.push(String(category).trim().toLowerCase());
+  }
+  if (search && String(search).trim()) {
+    const q = `%${String(search).trim().toLowerCase()}%`;
+    conditions.push("(LOWER(tieu_de) LIKE ? OR LOWER(COALESCE(tom_tat, '')) LIKE ? OR LOWER(noi_dung) LIKE ?)");
+    params.push(q, q, q);
+  }
   const [rows] = await getPool().query(
-    "SELECT * FROM tin_tuc WHERE COALESCE(trang_thai, 1) = 1 ORDER BY ma_tin_tuc DESC"
+    `SELECT * FROM tin_tuc WHERE ${conditions.join(" AND ")} ORDER BY noi_bat DESC, ma_tin_tuc DESC`,
+    params
   );
   res.json(rows.map(mapNewsRow));
-});
+}
 
-app.get("/api/tin-tuc/:id", async (req, res) => {
-  const [rows] = await getPool().query("SELECT * FROM tin_tuc WHERE ma_tin_tuc = ?", [Number(req.params.id)]);
+async function handleGetNewsDetail(req, res) {
+  const id = Number(req.params.id);
+  const pool = getPool();
+  await pool.query("UPDATE tin_tuc SET luot_xem = COALESCE(luot_xem, 0) + 1 WHERE ma_tin_tuc = ?", [id]);
+  const [rows] = await pool.query("SELECT * FROM tin_tuc WHERE ma_tin_tuc = ?", [id]);
   if (!rows.length) return res.status(404).json({ error: "Không tìm thấy bài viết." });
   res.json(mapNewsRow(rows[0]));
-});
+}
+
+app.get("/api/tin-tuc", handleGetNewsList);
+app.get("/api/news", handleGetNewsList);
+app.get("/api/tin-tuc/:id", handleGetNewsDetail);
+app.get("/api/news/:id", handleGetNewsDetail);
 
 // ==================== AUTH ROUTES (F15, F16, F18 + Google OAuth + OTP + Profile) ====================
 app.post("/api/auth/register", async (req, res) => {
@@ -649,19 +672,21 @@ app.delete("/api/admin/dia-diem/:id", requireAdmin, async (req, res) => {
   res.json({ message: "Đã xóa địa điểm bán." });
 });
 
-app.post("/api/admin/tin-tuc", requireAdmin, async (req, res) => {
+async function handleCreateNews(req, res) {
   const {
     tieu_de, tom_tat, noi_dung, hinh_anh, danh_muc_tin,
     tac_gia, thoi_gian_doc, noi_bat, trang_thai, relatedProductIds,
   } = req.body;
   if (!tieu_de || !noi_dung) return res.status(400).json({ error: "Thiếu tiêu đề hoặc nội dung bài viết." });
+  const cleanTitle = tieu_de.trim();
   const [result] = await getPool().query(
     `INSERT INTO tin_tuc
-      (ma_qtv, tieu_de, tom_tat, danh_muc_tin, tac_gia, thoi_gian_doc, noi_bat, trang_thai, hinh_anh, noi_dung, related_product_ids)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (ma_qtv, tieu_de, slug, tom_tat, danh_muc_tin, tac_gia, thoi_gian_doc, noi_bat, trang_thai, hinh_anh, noi_dung, related_product_ids)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       req.admin.id,
-      tieu_de.trim(),
+      cleanTitle,
+      toSlug(cleanTitle),
       (tom_tat || "").trim(),
       danh_muc_tin || "Đặc sản",
       (tac_gia || "Ban biên tập Đất Mũi").trim(),
@@ -675,9 +700,9 @@ app.post("/api/admin/tin-tuc", requireAdmin, async (req, res) => {
   );
   const [rows] = await getPool().query("SELECT * FROM tin_tuc WHERE ma_tin_tuc = ?", [result.insertId]);
   res.status(201).json(mapNewsRow(rows[0]));
-});
+}
 
-app.put("/api/admin/tin-tuc/:id", requireAdmin, async (req, res) => {
+async function handleUpdateNews(req, res) {
   const id = Number(req.params.id);
   const pool = getPool();
   const [existing] = await pool.query("SELECT * FROM tin_tuc WHERE ma_tin_tuc = ?", [id]);
@@ -687,13 +712,15 @@ app.put("/api/admin/tin-tuc/:id", requireAdmin, async (req, res) => {
     tieu_de, tom_tat, noi_dung, hinh_anh, danh_muc_tin,
     tac_gia, thoi_gian_doc, noi_bat, trang_thai, relatedProductIds,
   } = req.body;
+  const nextTitle = tieu_de !== undefined ? tieu_de.trim() : cur.tieu_de;
   await pool.query(
     `UPDATE tin_tuc
-     SET tieu_de = ?, tom_tat = ?, noi_dung = ?, hinh_anh = ?, danh_muc_tin = ?,
+     SET tieu_de = ?, slug = ?, tom_tat = ?, noi_dung = ?, hinh_anh = ?, danh_muc_tin = ?,
          tac_gia = ?, thoi_gian_doc = ?, noi_bat = ?, trang_thai = ?, related_product_ids = ?
      WHERE ma_tin_tuc = ?`,
     [
-      tieu_de !== undefined ? tieu_de.trim() : cur.tieu_de,
+      nextTitle,
+      toSlug(nextTitle),
       tom_tat !== undefined ? tom_tat.trim() : cur.tom_tat,
       noi_dung !== undefined ? noi_dung.trim() : cur.noi_dung,
       hinh_anh !== undefined ? hinh_anh : cur.hinh_anh,
@@ -708,12 +735,19 @@ app.put("/api/admin/tin-tuc/:id", requireAdmin, async (req, res) => {
   );
   const [rows] = await pool.query("SELECT * FROM tin_tuc WHERE ma_tin_tuc = ?", [id]);
   res.json(mapNewsRow(rows[0]));
-});
+}
 
-app.delete("/api/admin/tin-tuc/:id", requireAdmin, async (req, res) => {
+async function handleDeleteNews(req, res) {
   await getPool().query("DELETE FROM tin_tuc WHERE ma_tin_tuc = ?", [Number(req.params.id)]);
   res.json({ message: "Đã xóa bài viết." });
-});
+}
+
+app.post("/api/admin/tin-tuc", requireAdmin, handleCreateNews);
+app.post("/api/news", requireAdmin, handleCreateNews);
+app.put("/api/admin/tin-tuc/:id", requireAdmin, handleUpdateNews);
+app.put("/api/news/:id", requireAdmin, handleUpdateNews);
+app.delete("/api/admin/tin-tuc/:id", requireAdmin, handleDeleteNews);
+app.delete("/api/news/:id", requireAdmin, handleDeleteNews);
 
 app.delete("/api/admin/danh-gia/:id", requireAdmin, async (req, res) => {
   const id = Number(req.params.id);

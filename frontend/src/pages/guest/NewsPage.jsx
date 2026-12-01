@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Icon } from "../../components/Icons";
 import { formatDate } from "../../api/apiClient";
 
@@ -8,18 +7,32 @@ export function NewsPage({
   newsCat,
   setNewsCat,
   filteredNews,
+  allNews = [],
+  selectedArticle,
+  setSelectedArticle,
+  openNewsDetail,
   specialties,
   openDetail,
   setPage,
   showToast,
 }) {
-  const [selectedArticle, setSelectedArticle] = useState(null);
-
   if (selectedArticle) {
     const paragraphs = String(selectedArticle.noi_dung || "")
       .split(/\n+/)
       .map((p) => p.trim())
       .filter(Boolean);
+
+    const relatedArticles = (allNews.length ? allNews : filteredNews)
+      .filter((x) => x.ma_tin_tuc !== selectedArticle.ma_tin_tuc)
+      .slice(0, 3);
+
+    const handleShare = () => {
+      const shareUrl = `${window.location.origin}/?news=${selectedArticle.ma_tin_tuc}`;
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(shareUrl).catch(() => {});
+      }
+      showToast("Đã sao chép liên kết bài viết!");
+    };
 
     return (
       <div>
@@ -28,13 +41,13 @@ export function NewsPage({
             <Icon name="chevLeft" size={14} /> Tin tức
           </button>
           <span style={{ fontSize: 13.5, fontWeight: 800, color: "var(--green-dark)" }}>Chi tiết bài viết</span>
-          <button className="icon-circle" title="Chia sẻ" onClick={() => showToast("Đã sao chép liên kết bài viết!")}>
+          <button className="icon-circle" title="Chia sẻ" onClick={handleShare}>
             <Icon name="share" size={15} />
           </button>
         </div>
 
         <div className="card-white" style={{ padding: 0, overflow: "hidden" }}>
-          <img src={selectedArticle.hinh_anh || "/images/tin_tuc_le_hoi.jpg"} alt={selectedArticle.tieu_de} style={{ width: "100%", height: 210, objectFit: "cover", display: "block" }} />
+          <img src={selectedArticle.hinh_anh || "/images/tin_tuc_le_hoi.jpg"} alt={selectedArticle.tieu_de} style={{ width: "100%", height: 215, objectFit: "cover", display: "block" }} />
           <div style={{ padding: 16 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={{ background: "var(--green-soft)", color: "var(--green-dark)", fontSize: 11, fontWeight: 800, padding: "3px 10px", borderRadius: 999, textTransform: "uppercase" }}>
@@ -55,6 +68,7 @@ export function NewsPage({
               <span>✍️ {selectedArticle.tac_gia || "Ban biên tập Đất Mũi"}</span>
               <span>📅 {formatDate(selectedArticle.ngay_dang)}</span>
               <span>🕒 {selectedArticle.thoi_gian_doc || "4 phút đọc"}</span>
+              <span>👁 {selectedArticle.luot_xem || 1} lượt xem</span>
             </div>
 
             {selectedArticle.tom_tat && (
@@ -63,7 +77,7 @@ export function NewsPage({
               </div>
             )}
 
-            <div style={{ marginTop: 14, fontSize: 13.5, lineHeight: 1.7, color: "var(--ink)", display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ marginTop: 14, fontSize: 13.5, lineHeight: 1.75, color: "var(--ink)", display: "flex", flexDirection: "column", gap: 11 }}>
               {paragraphs.map((p, idx) => (
                 <p key={idx}>{p}</p>
               ))}
@@ -88,6 +102,31 @@ export function NewsPage({
             )}
           </div>
         </div>
+
+        {relatedArticles.length > 0 && (
+          <div style={{ marginTop: 6 }}>
+            <div className="sec-head">
+              <div className="sec-title">📰 Bài viết liên quan</div>
+            </div>
+            {relatedArticles.map((n) => (
+              <div
+                key={n.ma_tin_tuc}
+                className="card-white"
+                style={{ display: "flex", gap: 12, alignItems: "center", padding: 10, cursor: "pointer" }}
+                onClick={() => openNewsDetail(n.ma_tin_tuc)}
+              >
+                <img src={n.hinh_anh} alt={n.tieu_de} style={{ width: 96, height: 68, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: "inline-block", background: "var(--green-soft)", color: "var(--green-dark)", fontSize: 10, fontWeight: 800, padding: "2px 8px", borderRadius: 999, textTransform: "uppercase" }}>
+                    {n.danh_muc_tin || "ĐẶC SẢN"}
+                  </span>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: "var(--ink)", marginTop: 4, lineHeight: 1.3 }}>{n.tieu_de}</div>
+                  <div style={{ fontSize: 11, color: "var(--green-main)", marginTop: 3, fontWeight: 600 }}>📅 {formatDate(n.ngay_dang)}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -117,7 +156,7 @@ export function NewsPage({
       </div>
 
       {featuredNews && (
-        <div className="card-white" style={{ padding: 0, overflow: "hidden", cursor: "pointer" }} onClick={() => setSelectedArticle(featuredNews)}>
+        <div className="card-white" style={{ padding: 0, overflow: "hidden", cursor: "pointer" }} onClick={() => openNewsDetail(featuredNews.ma_tin_tuc)}>
           <div style={{ position: "relative" }}>
             <img src={featuredNews.hinh_anh} alt={featuredNews.tieu_de} style={{ width: "100%", height: 170, objectFit: "cover", display: "block" }} />
             <span style={{ position: "absolute", top: 10, left: 10, background: "var(--green-mid)", color: "#fff", fontSize: 11, fontWeight: 800, padding: "4px 10px", borderRadius: 999 }}>
@@ -130,7 +169,7 @@ export function NewsPage({
               {featuredNews.tom_tat || String(featuredNews.noi_dung || "").slice(0, 140) + "..."}
             </p>
             <div style={{ fontSize: 11.5, color: "var(--green-main)", marginTop: 8, fontWeight: 600, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>📅 {formatDate(featuredNews.ngay_dang)} · 🕒 {featuredNews.thoi_gian_doc || "4 phút đọc"}</span>
+              <span>📅 {formatDate(featuredNews.ngay_dang)} · 👁 {featuredNews.luot_xem || 0}</span>
               <span style={{ fontWeight: 800 }}>Đọc tiếp →</span>
             </div>
           </div>
@@ -146,7 +185,7 @@ export function NewsPage({
           key={n.ma_tin_tuc}
           className="card-white"
           style={{ display: "flex", gap: 12, alignItems: "center", padding: 10, cursor: "pointer" }}
-          onClick={() => setSelectedArticle(n)}
+          onClick={() => openNewsDetail(n.ma_tin_tuc)}
         >
           <img src={n.hinh_anh} alt={n.tieu_de} style={{ width: 108, height: 78, borderRadius: 12, objectFit: "cover", flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -155,7 +194,7 @@ export function NewsPage({
             </span>
             <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--ink)", marginTop: 4, lineHeight: 1.3 }}>{n.tieu_de}</div>
             <div style={{ fontSize: 11, color: "var(--green-main)", marginTop: 4, fontWeight: 600, display: "flex", justifyContent: "space-between" }}>
-              <span>📅 {formatDate(n.ngay_dang)}</span>
+              <span>📅 {formatDate(n.ngay_dang)} · 👁 {n.luot_xem || 0}</span>
               <span>Đọc chi tiết ›</span>
             </div>
           </div>
