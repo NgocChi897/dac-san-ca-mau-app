@@ -26,11 +26,17 @@ export function parsePriceNum(priceStr) {
   return m ? Number(m[0]) : 0;
 }
 
+async function fetchJsonOk(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 export async function fetchPublicData() {
   const [cRes, sRes, nRes] = await Promise.all([
-    fetch(`${API}/danh-muc`).then((r) => r.json()),
-    fetch(`${API}/dac-san`).then((r) => r.json()),
-    fetch(`${API}/tin-tuc`).then((r) => r.json()),
+    fetchJsonOk(`${API}/danh-muc`),
+    fetchJsonOk(`${API}/dac-san`),
+    fetchJsonOk(`${API}/tin-tuc`),
   ]);
   return {
     categories: Array.isArray(cRes) ? cRes : [],

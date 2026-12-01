@@ -28,6 +28,7 @@ import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
 export default function App() {
   const [page, setPage] = useState("home");
   const [toast, setToast] = useState("");
+  const [connectHint, setConnectHint] = useState("");
   const [categories, setCategories] = useState([]);
   const [specialties, setSpecialties] = useState([]);
   const [news, setNews] = useState([]);
@@ -74,14 +75,26 @@ export default function App() {
     setTimeout(() => setToast(""), 2600);
   };
 
-  async function loadPublic() {
+  async function loadPublic(attempt = 1) {
+    const slowTimer = setTimeout(() => {
+      setConnectHint("Đang kết nối máy chủ (có thể mất vài giây nếu server đang khởi động)...");
+    }, 1500);
     try {
       const data = await fetchPublicData();
+      clearTimeout(slowTimer);
       setCategories(data.categories);
       setSpecialties(data.specialties);
       setNews(data.news);
+      setConnectHint("");
     } catch {
-      showToast("Không thể kết nối máy chủ API.");
+      clearTimeout(slowTimer);
+      if (attempt < 10) {
+        setConnectHint(`Máy chủ đang khởi động lại, tự động thử lại (${attempt}/10)...`);
+        setTimeout(() => loadPublic(attempt + 1), 3500);
+      } else {
+        setConnectHint("");
+        showToast("Không thể kết nối máy chủ API. Vui lòng thử lại.");
+      }
     }
   }
 
@@ -289,6 +302,28 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {connectHint && (
+        <div
+          style={{
+            position: "fixed",
+            top: 12,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 9999,
+            background: "rgba(20, 83, 45, 0.94)",
+            color: "#fff",
+            padding: "8px 14px",
+            borderRadius: 999,
+            fontSize: 12,
+            fontWeight: 600,
+            boxShadow: "0 4px 14px rgba(0,0,0,0.18)",
+            maxWidth: "90%",
+            textAlign: "center",
+          }}
+        >
+          ⏳ {connectHint}
+        </div>
+      )}
       {toast && <div className="toast">{toast}</div>}
 
       {page === "home" && (
