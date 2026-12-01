@@ -35,7 +35,21 @@ CREATE TABLE IF NOT EXISTS nguoi_dung (
   ho_ten VARCHAR(100) NOT NULL,
   email VARCHAR(100) NOT NULL UNIQUE,
   mat_khau VARCHAR(255) NOT NULL,
+  so_dien_thoai VARCHAR(30) NULL,
+  avatar VARCHAR(500) NULL,
+  google_id VARCHAR(100) NULL,
   ngay_tao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 3b. Bảng password_resets (Mã OTP khôi phục mật khẩu)
+CREATE TABLE IF NOT EXISTS password_resets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(100) NOT NULL,
+  otp VARCHAR(10) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  used TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_pr_email (email)
 ) ENGINE=InnoDB;
 
 -- 4. Bảng dia_diem_ban
@@ -101,9 +115,12 @@ CREATE TABLE IF NOT EXISTS tin_tuc (
   ma_tin_tuc INT AUTO_INCREMENT PRIMARY KEY,
   ma_qtv INT NULL,
   tieu_de VARCHAR(255) NOT NULL,
+  tom_tat TEXT NULL,
   danh_muc_tin VARCHAR(60) DEFAULT 'Đặc sản',
+  tac_gia VARCHAR(100) DEFAULT 'Ban biên tập Đất Mũi',
   thoi_gian_doc VARCHAR(40) DEFAULT '4 phút đọc',
   noi_bat TINYINT(1) NOT NULL DEFAULT 0,
+  trang_thai TINYINT(1) NOT NULL DEFAULT 1,
   hinh_anh VARCHAR(255),
   noi_dung TEXT NOT NULL,
   related_product_ids JSON NULL,

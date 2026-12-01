@@ -55,7 +55,18 @@ export function AdminDashboardPage({
   const [recipeImg, setRecipeImg] = useState("/images/cua_hap.jpg");
   const [newCat, setNewCat] = useState({ ten_danh_muc: "", hinh_anh: "/images/cua_camau.jpg", mo_ta: "" });
   const [newLoc, setNewLoc] = useState({ ten_co_so: "", dia_chi: "", so_dien_thoai: "", gio_mo_cua: "7:00 – 21:00", gioi_thieu: "", hinh_anh: "/images/cua_hang_camau.jpg" });
-  const [newNews, setNewNews] = useState({ tieu_de: "", hinh_anh: "/images/tin_tuc_le_hoi.jpg", noi_dung: "", relatedProductIds: [] });
+  const [newNews, setNewNews] = useState({
+    tieu_de: "",
+    tom_tat: "",
+    hinh_anh: "/images/tin_tuc_le_hoi.jpg",
+    danh_muc_tin: "Đặc sản",
+    tac_gia: "Ban biên tập Đất Mũi",
+    thoi_gian_doc: "4 phút đọc",
+    noi_bat: false,
+    trang_thai: 1,
+    noi_dung: "",
+    relatedProductIds: [],
+  });
 
   const toggleAcc = (k) => setOpenAccordions((prev) => ({ ...prev, [k]: !prev[k] }));
 
@@ -436,7 +447,7 @@ export function AdminDashboardPage({
               <Icon name="search" size={15} color="var(--muted)" />
               <input placeholder="Tìm bài viết..." value={adminSearch} onChange={(e) => setAdminSearch(e.target.value)} />
             </div>
-            <button className="btn-green-pill" onClick={() => { setEditingNewsId(null); setNewNews({ tieu_de: "", hinh_anh: "/images/tin_tuc_le_hoi.jpg", noi_dung: "", relatedProductIds: [] }); setShowAddPanel(showAddPanel === "tin-tuc" ? "" : "tin-tuc"); }}>+ Đăng bài viết</button>
+            <button className="btn-green-pill" onClick={() => { setEditingNewsId(null); setNewNews({ tieu_de: "", tom_tat: "", hinh_anh: "/images/tin_tuc_le_hoi.jpg", danh_muc_tin: "Đặc sản", tac_gia: "Ban biên tập Đất Mũi", thoi_gian_doc: "4 phút đọc", noi_bat: false, trang_thai: 1, noi_dung: "", relatedProductIds: [] }); setShowAddPanel(showAddPanel === "tin-tuc" ? "" : "tin-tuc"); }}>+ Đăng bài viết</button>
           </div>
           {showAddPanel === "tin-tuc" && (
             <form
@@ -450,7 +461,29 @@ export function AdminDashboardPage({
               }}
             >
               <input className="input-field" required placeholder="Tiêu đề bài viết *" value={newNews.tieu_de} onChange={(e) => setNewNews({ ...newNews, tieu_de: e.target.value })} />
-              <textarea className="input-field" rows={3} required placeholder="Nội dung bài viết *" value={newNews.noi_dung} onChange={(e) => setNewNews({ ...newNews, noi_dung: e.target.value })} />
+              <input className="input-field" placeholder="Tóm tắt ngắn (hiển thị ngoài thẻ tin)" value={newNews.tom_tat} onChange={(e) => setNewNews({ ...newNews, tom_tat: e.target.value })} />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <select className="input-field" value={newNews.danh_muc_tin} onChange={(e) => setNewNews({ ...newNews, danh_muc_tin: e.target.value })}>
+                  <option value="Đặc sản">Đặc sản</option>
+                  <option value="Ẩm thực">Ẩm thực</option>
+                  <option value="Du lịch">Du lịch</option>
+                  <option value="Sự kiện">Sự kiện</option>
+                </select>
+                <select className="input-field" value={newNews.trang_thai} onChange={(e) => setNewNews({ ...newNews, trang_thai: Number(e.target.value) })}>
+                  <option value={1}>Công khai (Đã đăng)</option>
+                  <option value={0}>Bản nháp (Ẩn)</option>
+                </select>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <input className="input-field" placeholder="Tác giả" value={newNews.tac_gia} onChange={(e) => setNewNews({ ...newNews, tac_gia: e.target.value })} />
+                <input className="input-field" placeholder="Thời gian đọc (vd: 4 phút đọc)" value={newNews.thoi_gian_doc} onChange={(e) => setNewNews({ ...newNews, thoi_gian_doc: e.target.value })} />
+              </div>
+              <input className="input-field" placeholder="URL / Đường dẫn hình ảnh đại diện" value={newNews.hinh_anh} onChange={(e) => setNewNews({ ...newNews, hinh_anh: e.target.value })} />
+              <textarea className="input-field" rows={5} required placeholder="Nội dung chi tiết bài viết *" value={newNews.noi_dung} onChange={(e) => setNewNews({ ...newNews, noi_dung: e.target.value })} />
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, marginBottom: 8, cursor: "pointer" }}>
+                <input type="checkbox" checked={Boolean(newNews.noi_bat)} onChange={(e) => setNewNews({ ...newNews, noi_bat: e.target.checked })} style={{ accentColor: "var(--green-main)" }} />
+                Đánh dấu bài viết nổi bật
+              </label>
               <label style={{ fontSize: 12, fontWeight: 700, display: "block", marginBottom: 4 }}>Gắn thẻ đặc sản liên quan</label>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
                 {allSpecs.map((sp) => {
@@ -482,11 +515,20 @@ export function AdminDashboardPage({
                 <img src={n.hinh_anh} alt={n.tieu_de} style={{ width: 68, height: 54, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 800, lineHeight: 1.25 }}>{n.tieu_de}</div>
-                  <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 3 }}>{formatDate(n.ngay_dang)}</div>
-                  <span style={{ display: "inline-block", background: "#dcfce7", color: "#15803d", fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 999, marginTop: 3 }}>Đã đăng</span>
+                  <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 3 }}>
+                    {n.danh_muc_tin || "Đặc sản"} · {n.tac_gia || "Ban biên tập Đất Mũi"} · {formatDate(n.ngay_dang)}
+                  </div>
+                  <div style={{ display: "flex", gap: 4, marginTop: 3 }}>
+                    <span style={{ display: "inline-block", background: n.trang_thai === 0 ? "#fef3c7" : "#dcfce7", color: n.trang_thai === 0 ? "#92400e" : "#15803d", fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 999 }}>
+                      {n.trang_thai === 0 ? "Bản nháp" : "Đã đăng"}
+                    </span>
+                    {n.noi_bat && (
+                      <span style={{ display: "inline-block", background: "#e0f2fe", color: "#0369a1", fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 999 }}>Nổi bật</span>
+                    )}
+                  </div>
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
-                  <button className="btn-sq-edit" onClick={() => { setEditingNewsId(n.ma_tin_tuc); setNewNews({ tieu_de: n.tieu_de, hinh_anh: n.hinh_anh, noi_dung: n.noi_dung, relatedProductIds: n.relatedProductIds || [] }); setShowAddPanel("tin-tuc"); }}><Icon name="edit" size={13} /></button>
+                  <button className="btn-sq-edit" onClick={() => { setEditingNewsId(n.ma_tin_tuc); setNewNews({ tieu_de: n.tieu_de, tom_tat: n.tom_tat || "", hinh_anh: n.hinh_anh || "/images/tin_tuc_le_hoi.jpg", danh_muc_tin: n.danh_muc_tin || "Đặc sản", tac_gia: n.tac_gia || "Ban biên tập Đất Mũi", thoi_gian_doc: n.thoi_gian_doc || "4 phút đọc", noi_bat: Boolean(n.noi_bat), trang_thai: n.trang_thai === undefined ? 1 : Number(n.trang_thai), noi_dung: n.noi_dung, relatedProductIds: n.relatedProductIds || [] }); setShowAddPanel("tin-tuc"); }}><Icon name="edit" size={13} /></button>
                   <button className="btn-sq-del" onClick={() => adminDelete("tin-tuc", n.ma_tin_tuc, "Đã xóa tin tức")}><Icon name="trash" size={13} /></button>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 import { Icon } from "../../components/Icons";
 import { BrandLogo } from "../../components/BrandLogo";
+import { UserAvatar } from "../../components/UserAvatar";
 import { formatDate } from "../../api/apiClient";
 
 export function HomePage({
@@ -26,8 +27,8 @@ export function HomePage({
               <Icon name="bell" size={17} />
               <span className="notif-dot" />
             </button>
-            <button className="icon-circle" title={user ? "Tài khoản" : "Đăng nhập"} onClick={() => setPage(user ? "fav" : "login")}>
-              <Icon name="user" size={17} />
+            <button className="icon-circle" title={user ? "Hồ sơ cá nhân" : "Đăng nhập"} onClick={() => setPage(user ? "profile" : "login")}>
+              <UserAvatar user={user} size={17} circleSize={30} />
             </button>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { Icon } from "./Icons";
+import { UserAvatar } from "./UserAvatar";
 
 export function BottomNav({ page, user, setPage }) {
   return (
@@ -19,8 +20,8 @@ export function BottomNav({ page, user, setPage }) {
         <Icon name="news" size={19} />
         <span>Tin tức</span>
       </button>
-      <button className={`tab-item ${page === "login" || page === "register" ? "active" : ""}`} onClick={() => setPage(user ? "fav" : "login")}>
-        <Icon name="user" size={19} />
+      <button className={`tab-item ${page === "login" || page === "register" || page === "forgot" || page === "profile" ? "active" : ""}`} onClick={() => setPage(user ? "profile" : "login")}>
+        <UserAvatar user={user} size={19} circleSize={21} />
         <span>Tài khoản</span>
       </button>
     </nav>

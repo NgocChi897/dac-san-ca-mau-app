@@ -3,14 +3,39 @@ const express = require("express");
 const cors = require("cors");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const nodemailer = require("nodemailer");
 const { initMySql, getPool } = require("./mysqlDb");
 const { JWT_SECRET, requireUser, requireAdmin } = require("./middleware/auth");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
+const SMTP_USER = process.env.SMTP_USER || "ngongocchik24cdktkt2@gmail.com";
+const SMTP_PASS = process.env.SMTP_PASS || "";
 
 app.use(cors());
 app.use(express.json());
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || "").trim());
+}
+
+function isStrongPassword(pw) {
+  const s = String(pw || "");
+  return s.length >= 6 && /[a-zA-Z]/.test(s) && /\d/.test(s);
+}
+
+function sanitizeUser(u) {
+  if (!u) return null;
+  return {
+    ma_nguoi_dung: u.ma_nguoi_dung,
+    ho_ten: u.ho_ten,
+    email: u.email,
+    so_dien_thoai: u.so_dien_thoai || "",
+    avatar: u.avatar || "",
+    ngay_tao: u.ngay_tao || null,
+  };
+}
 
 function parseJsonArr(val, fallback = []) {
   if (Array.isArray(val)) return val;
@@ -36,6 +61,9 @@ function mapSpecialtyRow(row) {
 function mapNewsRow(row) {
   return {
     ...row,
+    tom_tat: row.tom_tat || "",
+    tac_gia: row.tac_gia || "Ban biên tập Đất Mũi",
+    trang_thai: row.trang_thai === undefined ? 1 : Number(row.trang_thai),
     noi_bat: Boolean(row.noi_bat),
     relatedProductIds: parseJsonArr(row.related_product_ids, []),
   };
@@ -117,17 +145,34 @@ app.get("/api/dac-san/:id", async (req, res) => {
 });
 
 app.get("/api/tin-tuc", async (req, res) => {
-  const [rows] = await getPool().query("SELECT * FROM tin_tuc ORDER BY ma_tin_tuc DESC");
+  const [rows] = await getPool().query(
+    "SELECT * FROM tin_tuc WHERE COALESCE(trang_thai, 1) = 1 ORDER BY ma_tin_tuc DESC"
+  );
   res.json(rows.map(mapNewsRow));
 });
 
-// ==================== AUTH ROUTES (F15, F16, F18) ====================
+app.get("/api/tin-tuc/:id", async (req, res) => {
+  const [rows] = await getPool().query("SELECT * FROM tin_tuc WHERE ma_tin_tuc = ?", [Number(req.params.id)]);
+  if (!rows.length) return res.status(404).json({ error: "Không tìm thấy bài viết." });
+  res.json(mapNewsRow(rows[0]));
+});
+
+// ==================== AUTH ROUTES (F15, F16, F18 + Google OAuth + OTP + Profile) ====================
 app.post("/api/auth/register", async (req, res) => {
   const { ho_ten, email, mat_khau } = req.body;
   if (!ho_ten || !email || !mat_khau) {
     return res.status(400).json({ error: "Vui lòng nhập đầy đủ họ tên, email và mật khẩu." });
   }
+  if (ho_ten.trim().length < 2) {
+    return res.status(400).json({ error: "Họ và tên phải có ít nhất 2 ký tự." });
+  }
   const cleanEmail = email.trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    return res.status(400).json({ error: "Định dạng email không hợp lệ." });
+  }
+  if (!isStrongPassword(mat_khau)) {
+    return res.status(400).json({ error: "Mật khẩu phải từ 6 ký tự trở lên, bao gồm cả chữ và số." });
+  }
   const pool = getPool();
   const [existing] = await pool.query("SELECT ma_nguoi_dung FROM nguoi_dung WHERE LOWER(email) = ?", [cleanEmail]);
   if (existing.length) {
@@ -138,7 +183,8 @@ app.post("/api/auth/register", async (req, res) => {
     "INSERT INTO nguoi_dung (ho_ten, email, mat_khau) VALUES (?, ?, ?)",
     [ho_ten.trim(), cleanEmail, hash]
   );
-  const user = { ma_nguoi_dung: result.insertId, ho_ten: ho_ten.trim(), email: cleanEmail };
+  const [created] = await pool.query("SELECT * FROM nguoi_dung WHERE ma_nguoi_dung = ?", [result.insertId]);
+  const user = sanitizeUser(created[0]);
   const token = jwt.sign({ id: user.ma_nguoi_dung, email: user.email, ho_ten: user.ho_ten, role: "user" }, JWT_SECRET, { expiresIn: "7d" });
   res.status(201).json({ token, user });
 });
@@ -146,13 +192,177 @@ app.post("/api/auth/register", async (req, res) => {
 app.post("/api/auth/login", async (req, res) => {
   const { email, mat_khau } = req.body;
   if (!email || !mat_khau) return res.status(400).json({ error: "Vui lòng nhập email và mật khẩu." });
+  if (!isValidEmail(email)) return res.status(400).json({ error: "Định dạng email không hợp lệ." });
   const [rows] = await getPool().query("SELECT * FROM nguoi_dung WHERE LOWER(email) = ?", [email.trim().toLowerCase()]);
   const user = rows[0];
   if (!user || !bcrypt.compareSync(mat_khau, user.mat_khau)) {
     return res.status(401).json({ error: "Email hoặc mật khẩu không đúng." });
   }
-  const token = jwt.sign({ id: user.ma_nguoi_dung, email: user.email, ho_ten: user.ho_ten, role: "user" }, JWT_SECRET, { expiresIn: "7d" });
-  res.json({ token, user: { ma_nguoi_dung: user.ma_nguoi_dung, ho_ten: user.ho_ten, email: user.email } });
+  const safeUser = sanitizeUser(user);
+  const token = jwt.sign({ id: safeUser.ma_nguoi_dung, email: safeUser.email, ho_ten: safeUser.ho_ten, role: "user" }, JWT_SECRET, { expiresIn: "7d" });
+  res.json({ token, user: safeUser });
+});
+
+app.post("/api/auth/google", async (req, res) => {
+  try {
+    const { credential } = req.body;
+    if (!credential) {
+      return res.status(400).json({ error: "Thiếu mã xác thực Google (credential)." });
+    }
+    const gRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+    if (!gRes.ok) {
+      return res.status(401).json({ error: "Xác thực Google không hợp lệ hoặc đã hết hạn." });
+    }
+    const payload = await gRes.json();
+    if (GOOGLE_CLIENT_ID && payload.aud !== GOOGLE_CLIENT_ID) {
+      return res.status(401).json({ error: "Google Client ID không khớp." });
+    }
+    const cleanEmail = String(payload.email || "").trim().toLowerCase();
+    if (!cleanEmail || payload.email_verified === "false") {
+      return res.status(401).json({ error: "Tài khoản Google chưa xác minh email." });
+    }
+    const pool = getPool();
+    const [rows] = await pool.query("SELECT * FROM nguoi_dung WHERE LOWER(email) = ?", [cleanEmail]);
+    let userRow = rows[0];
+    if (userRow) {
+      await pool.query(
+        "UPDATE nguoi_dung SET google_id = ?, avatar = COALESCE(NULLIF(avatar, ''), ?) WHERE ma_nguoi_dung = ?",
+        [payload.sub, payload.picture || "", userRow.ma_nguoi_dung]
+      );
+      const [refreshed] = await pool.query("SELECT * FROM nguoi_dung WHERE ma_nguoi_dung = ?", [userRow.ma_nguoi_dung]);
+      userRow = refreshed[0];
+    } else {
+      const randomPass = bcrypt.hashSync(Math.random().toString(36) + Date.now(), 10);
+      const [ins] = await pool.query(
+        "INSERT INTO nguoi_dung (ho_ten, email, mat_khau, avatar, google_id) VALUES (?, ?, ?, ?, ?)",
+        [payload.name || cleanEmail.split("@")[0], cleanEmail, randomPass, payload.picture || "", payload.sub || ""]
+      );
+      const [created] = await pool.query("SELECT * FROM nguoi_dung WHERE ma_nguoi_dung = ?", [ins.insertId]);
+      userRow = created[0];
+    }
+    const safeUser = sanitizeUser(userRow);
+    const token = jwt.sign({ id: safeUser.ma_nguoi_dung, email: safeUser.email, ho_ten: safeUser.ho_ten, role: "user" }, JWT_SECRET, { expiresIn: "7d" });
+    res.json({ token, user: safeUser });
+  } catch (err) {
+    res.status(500).json({ error: "Lỗi xác thực Google OAuth: " + err.message });
+  }
+});
+
+app.post("/api/auth/forgot-password", async (req, res) => {
+  try {
+    const cleanEmail = String(req.body.email || "").trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) {
+      return res.status(400).json({ error: "Vui lòng nhập địa chỉ email hợp lệ." });
+    }
+    const pool = getPool();
+    const [users] = await pool.query("SELECT ma_nguoi_dung, ho_ten FROM nguoi_dung WHERE LOWER(email) = ?", [cleanEmail]);
+    if (!users.length) {
+      return res.status(404).json({ error: "Không tìm thấy tài khoản với email này." });
+    }
+    if (!SMTP_PASS) {
+      return res.status(503).json({
+        error: `Máy chủ chưa cấu hình SMTP_PASS cho tài khoản gửi ${SMTP_USER}. Vui lòng thêm App Password Gmail vào biến môi trường.`,
+      });
+    }
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    await pool.query("UPDATE password_resets SET used = 1 WHERE LOWER(email) = ? AND used = 0", [cleanEmail]);
+    await pool.query(
+      "INSERT INTO password_resets (email, otp, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE))",
+      [cleanEmail, otp]
+    );
+    const transporter = nodemailer.createTransport({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      auth: { user: SMTP_USER, pass: SMTP_PASS },
+    });
+    await transporter.sendMail({
+      from: `"Đất Mũi Vị Quê - Đặc sản Cà Mau" <${SMTP_USER}>`,
+      to: cleanEmail,
+      subject: "Mã OTP khôi phục mật khẩu - Đặc sản Cà Mau",
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #d8e7d4;border-radius:12px;">
+          <h2 style="color:#14532d;margin-top:0;">Khôi phục mật khẩu</h2>
+          <p>Xin chào <strong>${users[0].ho_ten}</strong>,</p>
+          <p>Mã xác thực (OTP) để đặt lại mật khẩu tài khoản của bạn là:</p>
+          <div style="font-size:28px;font-weight:bold;letter-spacing:6px;color:#1b6b2f;background:#e8f5e9;padding:12px 18px;border-radius:8px;text-align:center;margin:16px 0;">
+            ${otp}
+          </div>
+          <p style="font-size:13px;color:#5a705a;">Mã có hiệu lực trong <strong>10 phút</strong>. Vui lòng không chia sẻ mã này cho người khác.</p>
+        </div>
+      `,
+    });
+    res.json({ message: `Đã gửi mã OTP khôi phục mật khẩu tới ${cleanEmail}.` });
+  } catch (err) {
+    res.status(500).json({ error: "Không thể gửi email OTP: " + err.message });
+  }
+});
+
+app.post("/api/auth/reset-password", async (req, res) => {
+  const cleanEmail = String(req.body.email || "").trim().toLowerCase();
+  const otp = String(req.body.otp || "").trim();
+  const mat_khau_moi = String(req.body.mat_khau_moi || "");
+  if (!isValidEmail(cleanEmail) || !otp) {
+    return res.status(400).json({ error: "Vui lòng nhập email và mã OTP." });
+  }
+  if (!isStrongPassword(mat_khau_moi)) {
+    return res.status(400).json({ error: "Mật khẩu mới phải từ 6 ký tự trở lên, gồm cả chữ và số." });
+  }
+  const pool = getPool();
+  const [rows] = await pool.query(
+    `SELECT * FROM password_resets
+     WHERE LOWER(email) = ? AND otp = ? AND used = 0 AND expires_at > NOW()
+     ORDER BY id DESC LIMIT 1`,
+    [cleanEmail, otp]
+  );
+  if (!rows.length) {
+    return res.status(400).json({ error: "Mã OTP không đúng hoặc đã hết hạn." });
+  }
+  const hash = bcrypt.hashSync(mat_khau_moi, 10);
+  await pool.query("UPDATE nguoi_dung SET mat_khau = ? WHERE LOWER(email) = ?", [hash, cleanEmail]);
+  await pool.query("UPDATE password_resets SET used = 1 WHERE id = ?", [rows[0].id]);
+  res.json({ message: "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới." });
+});
+
+app.get("/api/auth/me", requireUser, async (req, res) => {
+  const [rows] = await getPool().query("SELECT * FROM nguoi_dung WHERE ma_nguoi_dung = ?", [req.user.id]);
+  if (!rows.length) return res.status(404).json({ error: "Không tìm thấy người dùng." });
+  res.json({ user: sanitizeUser(rows[0]) });
+});
+
+app.put("/api/auth/profile", requireUser, async (req, res) => {
+  const { ho_ten, so_dien_thoai, avatar } = req.body;
+  if (!ho_ten || ho_ten.trim().length < 2) {
+    return res.status(400).json({ error: "Họ và tên phải có ít nhất 2 ký tự." });
+  }
+  if (so_dien_thoai && !/^[0-9+\s.-]{8,15}$/.test(so_dien_thoai.trim())) {
+    return res.status(400).json({ error: "Số điện thoại không hợp lệ (8–15 chữ số)." });
+  }
+  const pool = getPool();
+  await pool.query(
+    "UPDATE nguoi_dung SET ho_ten = ?, so_dien_thoai = ?, avatar = ? WHERE ma_nguoi_dung = ?",
+    [ho_ten.trim(), (so_dien_thoai || "").trim(), (avatar || "").trim(), req.user.id]
+  );
+  const [rows] = await pool.query("SELECT * FROM nguoi_dung WHERE ma_nguoi_dung = ?", [req.user.id]);
+  res.json({ message: "Cập nhật hồ sơ thành công.", user: sanitizeUser(rows[0]) });
+});
+
+app.put("/api/auth/change-password", requireUser, async (req, res) => {
+  const { mat_khau_cu, mat_khau_moi } = req.body;
+  if (!mat_khau_cu || !mat_khau_moi) {
+    return res.status(400).json({ error: "Vui lòng nhập mật khẩu hiện tại và mật khẩu mới." });
+  }
+  if (!isStrongPassword(mat_khau_moi)) {
+    return res.status(400).json({ error: "Mật khẩu mới phải từ 6 ký tự trở lên, gồm cả chữ và số." });
+  }
+  const pool = getPool();
+  const [rows] = await pool.query("SELECT * FROM nguoi_dung WHERE ma_nguoi_dung = ?", [req.user.id]);
+  if (!rows.length || !bcrypt.compareSync(mat_khau_cu, rows[0].mat_khau)) {
+    return res.status(400).json({ error: "Mật khẩu hiện tại không chính xác." });
+  }
+  const hash = bcrypt.hashSync(mat_khau_moi, 10);
+  await pool.query("UPDATE nguoi_dung SET mat_khau = ? WHERE ma_nguoi_dung = ?", [hash, req.user.id]);
+  res.json({ message: "Đổi mật khẩu thành công." });
 });
 
 app.post("/api/admin/login", async (req, res) => {
@@ -440,11 +650,28 @@ app.delete("/api/admin/dia-diem/:id", requireAdmin, async (req, res) => {
 });
 
 app.post("/api/admin/tin-tuc", requireAdmin, async (req, res) => {
-  const { tieu_de, noi_dung, hinh_anh, danh_muc_tin, relatedProductIds } = req.body;
+  const {
+    tieu_de, tom_tat, noi_dung, hinh_anh, danh_muc_tin,
+    tac_gia, thoi_gian_doc, noi_bat, trang_thai, relatedProductIds,
+  } = req.body;
   if (!tieu_de || !noi_dung) return res.status(400).json({ error: "Thiếu tiêu đề hoặc nội dung bài viết." });
   const [result] = await getPool().query(
-    "INSERT INTO tin_tuc (ma_qtv, tieu_de, danh_muc_tin, hinh_anh, noi_dung, related_product_ids) VALUES (?, ?, ?, ?, ?, ?)",
-    [req.admin.id, tieu_de.trim(), danh_muc_tin || "Đặc sản", hinh_anh || "/images/tin_tuc_le_hoi.jpg", noi_dung.trim(), JSON.stringify(Array.isArray(relatedProductIds) ? relatedProductIds : [])]
+    `INSERT INTO tin_tuc
+      (ma_qtv, tieu_de, tom_tat, danh_muc_tin, tac_gia, thoi_gian_doc, noi_bat, trang_thai, hinh_anh, noi_dung, related_product_ids)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      req.admin.id,
+      tieu_de.trim(),
+      (tom_tat || "").trim(),
+      danh_muc_tin || "Đặc sản",
+      (tac_gia || "Ban biên tập Đất Mũi").trim(),
+      (thoi_gian_doc || "4 phút đọc").trim(),
+      noi_bat ? 1 : 0,
+      trang_thai === undefined ? 1 : Number(trang_thai),
+      hinh_anh || "/images/tin_tuc_le_hoi.jpg",
+      noi_dung.trim(),
+      JSON.stringify(Array.isArray(relatedProductIds) ? relatedProductIds : []),
+    ]
   );
   const [rows] = await getPool().query("SELECT * FROM tin_tuc WHERE ma_tin_tuc = ?", [result.insertId]);
   res.status(201).json(mapNewsRow(rows[0]));
@@ -456,14 +683,25 @@ app.put("/api/admin/tin-tuc/:id", requireAdmin, async (req, res) => {
   const [existing] = await pool.query("SELECT * FROM tin_tuc WHERE ma_tin_tuc = ?", [id]);
   if (!existing.length) return res.status(404).json({ error: "Không tìm thấy bài viết." });
   const cur = mapNewsRow(existing[0]);
-  const { tieu_de, noi_dung, hinh_anh, danh_muc_tin, relatedProductIds } = req.body;
+  const {
+    tieu_de, tom_tat, noi_dung, hinh_anh, danh_muc_tin,
+    tac_gia, thoi_gian_doc, noi_bat, trang_thai, relatedProductIds,
+  } = req.body;
   await pool.query(
-    "UPDATE tin_tuc SET tieu_de = ?, noi_dung = ?, hinh_anh = ?, danh_muc_tin = ?, related_product_ids = ? WHERE ma_tin_tuc = ?",
+    `UPDATE tin_tuc
+     SET tieu_de = ?, tom_tat = ?, noi_dung = ?, hinh_anh = ?, danh_muc_tin = ?,
+         tac_gia = ?, thoi_gian_doc = ?, noi_bat = ?, trang_thai = ?, related_product_ids = ?
+     WHERE ma_tin_tuc = ?`,
     [
       tieu_de !== undefined ? tieu_de.trim() : cur.tieu_de,
+      tom_tat !== undefined ? tom_tat.trim() : cur.tom_tat,
       noi_dung !== undefined ? noi_dung.trim() : cur.noi_dung,
       hinh_anh !== undefined ? hinh_anh : cur.hinh_anh,
       danh_muc_tin !== undefined ? danh_muc_tin : cur.danh_muc_tin,
+      tac_gia !== undefined ? tac_gia.trim() : cur.tac_gia,
+      thoi_gian_doc !== undefined ? thoi_gian_doc.trim() : cur.thoi_gian_doc,
+      noi_bat !== undefined ? (noi_bat ? 1 : 0) : (cur.noi_bat ? 1 : 0),
+      trang_thai !== undefined ? Number(trang_thai) : cur.trang_thai,
       JSON.stringify(Array.isArray(relatedProductIds) ? relatedProductIds : cur.relatedProductIds),
       id,
     ]

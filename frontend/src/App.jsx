@@ -10,6 +10,10 @@ import {
   removeFavoriteApi,
   userLoginApi,
   userRegisterApi,
+  googleLoginApi,
+  fetchProfileApi,
+  updateProfileApi,
+  changePasswordApi,
   submitReviewApi,
   adminLoginApi,
   fetchAdminOverviewApi,
@@ -22,6 +26,7 @@ import { SpecialtyDetailPage } from "./pages/guest/SpecialtyDetailPage";
 import { FavoritesPage } from "./pages/guest/FavoritesPage";
 import { NewsPage } from "./pages/guest/NewsPage";
 import { AccountAuthPage } from "./pages/guest/AccountAuthPage";
+import { ProfilePage } from "./pages/guest/ProfilePage";
 import { AdminLoginPage } from "./pages/admin/AdminLoginPage";
 import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
 
@@ -119,7 +124,15 @@ export default function App() {
 
   useEffect(() => {
     loadPublic();
-    if (getUserToken()) loadFavorites();
+    if (getUserToken()) {
+      loadFavorites();
+      fetchProfileApi().then(({ ok, data }) => {
+        if (ok && data?.user) {
+          localStorage.setItem("cm_user_info", JSON.stringify(data.user));
+          setUser(data.user);
+        }
+      }).catch(() => {});
+    }
     if (getAdminToken()) loadAdminData();
   }, []);
 
@@ -165,29 +178,71 @@ export default function App() {
     showToast("Đã xóa toàn bộ danh sách yêu thích");
   }
 
-  async function handleUserLogin(e) {
+  async function handleUserLogin(e, setErr = null) {
     e.preventDefault();
     const { ok, data } = await userLoginApi(loginForm);
-    if (!ok) return showToast(data.error || "Đăng nhập thất bại");
+    if (!ok) {
+      const msg = data.error || "Đăng nhập thất bại";
+      if (setErr) setErr(msg);
+      return showToast(msg);
+    }
     localStorage.setItem("cm_user_token", data.token);
     localStorage.setItem("cm_user_info", JSON.stringify(data.user));
     setUser(data.user);
     showToast(`Xin chào ${data.user.ho_ten}!`);
     await loadFavorites();
-    setPage("fav");
+    setPage("profile");
   }
 
-  async function handleRegister(e) {
+  async function handleRegister(e, setErr = null) {
     e.preventDefault();
-    if (regForm.mat_khau !== regForm.xac_nhan) return showToast("Mật khẩu xác nhận không khớp");
+    if (regForm.mat_khau !== regForm.xac_nhan) {
+      const msg = "Mật khẩu xác nhận không khớp";
+      if (setErr) setErr(msg);
+      return showToast(msg);
+    }
     const { ok, data } = await userRegisterApi({ ho_ten: regForm.ho_ten, email: regForm.email, mat_khau: regForm.mat_khau });
-    if (!ok) return showToast(data.error || "Đăng ký thất bại");
+    if (!ok) {
+      const msg = data.error || "Đăng ký thất bại";
+      if (setErr) setErr(msg);
+      return showToast(msg);
+    }
     localStorage.setItem("cm_user_token", data.token);
     localStorage.setItem("cm_user_info", JSON.stringify(data.user));
     setUser(data.user);
     showToast("Đăng ký thành công!");
     await loadFavorites();
-    setPage("fav");
+    setPage("profile");
+  }
+
+  async function handleGoogleCredential(credential) {
+    const { ok, data } = await googleLoginApi(credential);
+    if (!ok) return showToast(data.error || "Đăng nhập Google thất bại");
+    localStorage.setItem("cm_user_token", data.token);
+    localStorage.setItem("cm_user_info", JSON.stringify(data.user));
+    setUser(data.user);
+    showToast(`Xin chào ${data.user.ho_ten}!`);
+    await loadFavorites();
+    setPage("profile");
+  }
+
+  async function handleUpdateProfile(payload) {
+    const { ok, data } = await updateProfileApi(payload);
+    if (!ok) return data.error || "Cập nhật hồ sơ thất bại";
+    localStorage.setItem("cm_user_info", JSON.stringify(data.user));
+    setUser(data.user);
+    showToast(data.message || "Đã cập nhật hồ sơ!");
+    return "";
+  }
+
+  async function handleChangePassword(payload) {
+    const { ok, data } = await changePasswordApi({
+      mat_khau_cu: payload.mat_khau_cu,
+      mat_khau_moi: payload.mat_khau_moi,
+    });
+    if (!ok) return data.error || "Đổi mật khẩu thất bại";
+    showToast(data.message || "Đổi mật khẩu thành công!");
+    return "";
   }
 
   function handleUserLogout() {
@@ -404,7 +459,7 @@ export default function App() {
         />
       )}
 
-      {(page === "login" || page === "register") && (
+      {(page === "login" || page === "register" || page === "forgot") && (
         <AccountAuthPage
           mode={page}
           loginForm={loginForm}
@@ -413,9 +468,35 @@ export default function App() {
           setRegForm={setRegForm}
           handleUserLogin={handleUserLogin}
           handleRegister={handleRegister}
+          handleGoogleCredential={handleGoogleCredential}
           setPage={setPage}
           showToast={showToast}
         />
+      )}
+
+      {page === "profile" && (
+        user ? (
+          <ProfilePage
+            user={user}
+            onUpdateProfile={handleUpdateProfile}
+            onChangePassword={handleChangePassword}
+            handleUserLogout={handleUserLogout}
+            setPage={setPage}
+          />
+        ) : (
+          <AccountAuthPage
+            mode="login"
+            loginForm={loginForm}
+            setLoginForm={setLoginForm}
+            regForm={regForm}
+            setRegForm={setRegForm}
+            handleUserLogin={handleUserLogin}
+            handleRegister={handleRegister}
+            handleGoogleCredential={handleGoogleCredential}
+            setPage={setPage}
+            showToast={showToast}
+          />
+        )
       )}
 
       {page === "adminLogin" && (

@@ -90,6 +90,63 @@ export async function userRegisterApi(payload) {
   return { ok: res.ok, data: await res.json() };
 }
 
+export async function googleLoginApi(credential) {
+  const res = await fetch(`${API}/auth/google`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ credential }),
+  });
+  return { ok: res.ok, data: await res.json() };
+}
+
+export async function forgotPasswordApi(email) {
+  const res = await fetch(`${API}/auth/forgot-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  return { ok: res.ok, data: await res.json() };
+}
+
+export async function resetPasswordApi(payload) {
+  const res = await fetch(`${API}/auth/reset-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, data: await res.json() };
+}
+
+export async function fetchProfileApi() {
+  const res = await fetch(`${API}/auth/me`, {
+    headers: { Authorization: `Bearer ${getUserToken()}` },
+  });
+  return { ok: res.ok, data: await res.json() };
+}
+
+export async function updateProfileApi(payload) {
+  const res = await fetch(`${API}/auth/profile`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${getUserToken()}` },
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, data: await res.json() };
+}
+
+export async function changePasswordApi(payload) {
+  const res = await fetch(`${API}/auth/change-password`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${getUserToken()}` },
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, data: await res.json() };
+}
+
+export async function fetchNewsDetailApi(id) {
+  const res = await fetch(`${API}/tin-tuc/${id}`);
+  return res.ok ? res.json() : null;
+}
+
 export async function submitReviewApi(payload) {
   return fetch(`${API}/danh-gia`, {
     method: "POST",

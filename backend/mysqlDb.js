@@ -47,6 +47,8 @@ async function initMySql() {
     charset: "utf8mb4",
   });
 
+  await ensureMigrations();
+
   // 3. Seed from local_db.json if tables are empty
   const [[{ cnt }]] = await pool.query("SELECT COUNT(*) AS cnt FROM danh_muc");
   if (cnt === 0) {
@@ -151,9 +153,29 @@ async function initMySql() {
   return pool;
 }
 
+async function ensureColumn(tableName, columnName, columnDef) {
+  const [rows] = await pool.query(
+    `SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [MYSQL_DATABASE, tableName, columnName]
+  );
+  if (rows[0].cnt === 0) {
+    await pool.query(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDef}`);
+  }
+}
+
+async function ensureMigrations() {
+  await ensureColumn("nguoi_dung", "so_dien_thoai", "VARCHAR(30) NULL");
+  await ensureColumn("nguoi_dung", "avatar", "VARCHAR(500) NULL");
+  await ensureColumn("nguoi_dung", "google_id", "VARCHAR(100) NULL");
+  await ensureColumn("tin_tuc", "tom_tat", "TEXT NULL");
+  await ensureColumn("tin_tuc", "tac_gia", "VARCHAR(100) DEFAULT 'Ban biên tập Đất Mũi'");
+  await ensureColumn("tin_tuc", "trang_thai", "TINYINT(1) NOT NULL DEFAULT 1");
+}
+
 function getPool() {
   if (!pool) throw new Error("MySQL pool chưa được khởi tạo.");
   return pool;
 }
 
-module.exports = { initMySql, getPool, toMysqlDatetime };
+module.exports = { initMySql, getPool, toMysqlDatetime, ensureMigrations };

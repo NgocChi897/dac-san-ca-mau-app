@@ -1,5 +1,6 @@
 import { Icon } from "../../components/Icons";
 import { BrandLogo } from "../../components/BrandLogo";
+import { UserAvatar } from "../../components/UserAvatar";
 
 export function FavoritesPage({
   user,
@@ -25,7 +26,7 @@ export function FavoritesPage({
                 <Icon name="bell" size={17} />
                 <span className="notif-dot" />
               </button>
-              <button className="icon-circle" onClick={() => !user && setPage("login")}><Icon name="user" size={17} /></button>
+              <button className="icon-circle" title={user ? "Hồ sơ cá nhân" : "Đăng nhập"} onClick={() => setPage(user ? "profile" : "login")}><UserAvatar user={user} size={17} circleSize={30} /></button>
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
