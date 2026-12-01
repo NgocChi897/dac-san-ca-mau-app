@@ -137,7 +137,7 @@ export default function App() {
       const next = isFav(id) ? guestFavs.filter((x) => x !== id) : [...guestFavs, id];
       setGuestFavs(next);
       localStorage.setItem("cm_guest_favs", JSON.stringify(next));
-      showToast(isFav(id) ? "Đã bỏ lưu" : "Đã lưu yêu thích trên trình duyệt");
+      showToast(isFav(id) ? "Đã bỏ lưu" : "Đã lưu yêu thích trên thiết bị");
     }
   }
 

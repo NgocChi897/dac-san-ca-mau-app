@@ -125,7 +125,7 @@ export function AdminShell({
         <button className={`tab-item ${adminTab === "overview" ? "active" : ""}`} onClick={() => setAdminTab("overview")}><Icon name="home" size={19} /><span>Tổng quan</span></button>
         <button className={`tab-item ${adminTab === "dac-san" || adminTab === "dac-san-form" || adminTab === "che-bien" ? "active" : ""}`} onClick={() => setAdminTab("dac-san")}><Icon name="utensils" size={19} /><span>Đặc sản</span></button>
         <button className={`tab-item ${adminTab === "danh-muc" ? "active" : ""}`} onClick={() => setAdminTab("danh-muc")}><Icon name="listChecks" size={19} /><span>Danh mục</span></button>
-        <button className="tab-item" onClick={onSwitchToGuest}><Icon name="eye" size={19} /><span>Web Khách</span></button>
+        <button className="tab-item" onClick={onSwitchToGuest}><Icon name="eye" size={19} /><span>App Khách</span></button>
       </nav>
     </div>
   );
