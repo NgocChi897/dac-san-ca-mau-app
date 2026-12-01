@@ -12,6 +12,7 @@ const PORT = process.env.PORT || 5000;
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const SMTP_USER = process.env.SMTP_USER || "ngongocchik24cdktkt2@gmail.com";
 const SMTP_PASS = process.env.SMTP_PASS || "";
+const EMAIL_WEBHOOK_URL = process.env.EMAIL_WEBHOOK_URL || "";
 
 app.use(cors());
 app.use(express.json({ limit: "8mb" }));
@@ -282,9 +283,9 @@ app.post("/api/auth/forgot-password", async (req, res) => {
     if (!users.length) {
       return res.status(404).json({ error: "Không tìm thấy tài khoản với email này." });
     }
-    if (!SMTP_PASS) {
+    if (!EMAIL_WEBHOOK_URL && !SMTP_PASS) {
       return res.status(503).json({
-        error: `Máy chủ chưa cấu hình SMTP_PASS cho tài khoản gửi ${SMTP_USER}. Vui lòng thêm App Password Gmail vào biến môi trường.`,
+        error: `Máy chủ chưa cấu hình dịch vụ gửi email cho ${SMTP_USER}.`,
       });
     }
     const otp = String(Math.floor(100000 + Math.random() * 900000));
@@ -293,28 +294,42 @@ app.post("/api/auth/forgot-password", async (req, res) => {
       "INSERT INTO password_resets (email, otp, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE))",
       [cleanEmail, otp]
     );
-    const transporter = nodemailer.createTransport({
-      host: "smtp.gmail.com",
-      port: 465,
-      secure: true,
-      auth: { user: SMTP_USER, pass: SMTP_PASS },
-    });
-    await transporter.sendMail({
-      from: `"Đất Mũi Vị Quê - Đặc sản Cà Mau" <${SMTP_USER}>`,
-      to: cleanEmail,
-      subject: "Mã OTP khôi phục mật khẩu - Đặc sản Cà Mau",
-      html: `
-        <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #d8e7d4;border-radius:12px;">
-          <h2 style="color:#14532d;margin-top:0;">Khôi phục mật khẩu</h2>
-          <p>Xin chào <strong>${users[0].ho_ten}</strong>,</p>
-          <p>Mã xác thực (OTP) để đặt lại mật khẩu tài khoản của bạn là:</p>
-          <div style="font-size:28px;font-weight:bold;letter-spacing:6px;color:#1b6b2f;background:#e8f5e9;padding:12px 18px;border-radius:8px;text-align:center;margin:16px 0;">
-            ${otp}
-          </div>
-          <p style="font-size:13px;color:#5a705a;">Mã có hiệu lực trong <strong>10 phút</strong>. Vui lòng không chia sẻ mã này cho người khác.</p>
+    const subject = "Mã OTP khôi phục mật khẩu - Đặc sản Cà Mau";
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #d8e7d4;border-radius:12px;">
+        <h2 style="color:#14532d;margin-top:0;">Khôi phục mật khẩu</h2>
+        <p>Xin chào <strong>${users[0].ho_ten}</strong>,</p>
+        <p>Mã xác thực (OTP) để đặt lại mật khẩu tài khoản của bạn là:</p>
+        <div style="font-size:28px;font-weight:bold;letter-spacing:6px;color:#1b6b2f;background:#e8f5e9;padding:12px 18px;border-radius:8px;text-align:center;margin:16px 0;">
+          ${otp}
         </div>
-      `,
-    });
+        <p style="font-size:13px;color:#5a705a;">Mã có hiệu lực trong <strong>10 phút</strong>. Vui lòng không chia sẻ mã này cho người khác.</p>
+      </div>
+    `;
+    if (EMAIL_WEBHOOK_URL) {
+      const hookRes = await fetch(EMAIL_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: cleanEmail, subject, html }),
+      });
+      if (!hookRes.ok) throw new Error(`Email webhook HTTP ${hookRes.status}`);
+    } else {
+      const transporter = nodemailer.createTransport({
+        host: "smtp.gmail.com",
+        port: 465,
+        secure: true,
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
+        auth: { user: SMTP_USER, pass: SMTP_PASS },
+      });
+      await transporter.sendMail({
+        from: `"Đất Mũi Vị Quê - Đặc sản Cà Mau" <${SMTP_USER}>`,
+        to: cleanEmail,
+        subject,
+        html,
+      });
+    }
     res.json({ message: `Đã gửi mã OTP khôi phục mật khẩu tới ${cleanEmail}.` });
   } catch (err) {
     res.status(500).json({ error: "Không thể gửi email OTP: " + err.message });

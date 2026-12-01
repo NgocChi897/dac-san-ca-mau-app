@@ -100,21 +100,34 @@ export async function googleLoginApi(credential) {
 }
 
 export async function forgotPasswordApi(email) {
-  const res = await fetch(`${API}/auth/forgot-password`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-  });
-  return { ok: res.ok, data: await res.json() };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const res = await fetch(`${API}/auth/forgot-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+      signal: ctrl.signal,
+    });
+    clearTimeout(timer);
+    return { ok: res.ok, data: await res.json() };
+  } catch {
+    clearTimeout(timer);
+    return { ok: false, data: { error: "Không thể gửi email OTP lúc này (hết thời gian chờ kết nối)." } };
+  }
 }
 
 export async function resetPasswordApi(payload) {
-  const res = await fetch(`${API}/auth/reset-password`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return { ok: res.ok, data: await res.json() };
+  try {
+    const res = await fetch(`${API}/auth/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return { ok: res.ok, data: await res.json() };
+  } catch {
+    return { ok: false, data: { error: "Không thể kết nối máy chủ để đặt lại mật khẩu." } };
+  }
 }
 
 export async function fetchProfileApi() {
