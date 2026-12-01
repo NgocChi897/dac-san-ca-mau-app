@@ -33,7 +33,7 @@ import { AdminDashboardPage } from "./pages/admin/AdminDashboardPage";
 export default function App() {
   const [page, setPage] = useState("home");
   const [toast, setToast] = useState("");
-  const [connectHint, setConnectHint] = useState("");
+  const [isLoadingPublic, setIsLoadingPublic] = useState(true);
   const [categories, setCategories] = useState([]);
   const [specialties, setSpecialties] = useState([]);
   const [news, setNews] = useState([]);
@@ -81,24 +81,19 @@ export default function App() {
   };
 
   async function loadPublic(attempt = 1) {
-    const slowTimer = setTimeout(() => {
-      setConnectHint("Đang kết nối máy chủ (có thể mất vài giây nếu server đang khởi động)...");
-    }, 1500);
+    if (attempt === 1) setIsLoadingPublic(true);
     try {
       const data = await fetchPublicData();
-      clearTimeout(slowTimer);
       setCategories(data.categories);
       setSpecialties(data.specialties);
       setNews(data.news);
-      setConnectHint("");
+      setIsLoadingPublic(false);
     } catch {
-      clearTimeout(slowTimer);
-      if (attempt < 10) {
-        setConnectHint(`Máy chủ đang khởi động lại, tự động thử lại (${attempt}/10)...`);
+      if (attempt < 12) {
         setTimeout(() => loadPublic(attempt + 1), 3500);
       } else {
-        setConnectHint("");
-        showToast("Không thể kết nối máy chủ API. Vui lòng thử lại.");
+        setIsLoadingPublic(false);
+        showToast("Không thể tải dữ liệu. Vui lòng thử lại.");
       }
     }
   }
@@ -357,26 +352,13 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      {connectHint && (
-        <div
-          style={{
-            position: "fixed",
-            top: 12,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 9999,
-            background: "rgba(20, 83, 45, 0.94)",
-            color: "#fff",
-            padding: "8px 14px",
-            borderRadius: 999,
-            fontSize: 12,
-            fontWeight: 600,
-            boxShadow: "0 4px 14px rgba(0,0,0,0.18)",
-            maxWidth: "90%",
-            textAlign: "center",
-          }}
-        >
-          ⏳ {connectHint}
+      {isLoadingPublic && (
+        <div className="loading-overlay" role="status" aria-live="polite">
+          <div className="loading-card">
+            <div className="loading-spinner" />
+            <div className="loading-title">Đang tải dữ liệu đặc sản...</div>
+            <div className="loading-sub">Vui lòng chờ trong giây lát</div>
+          </div>
         </div>
       )}
       {toast && <div className="toast">{toast}</div>}
